@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a pilot's logbook, precise and quietly proud of the miles.
+   IDEA: an aeronautical chart: paper land, chart-blue water, magenta airways.
+   PICTURE: a turnable globe with every route you flew drawn as a magenta airway.
+   COLOUR and TYPE: chart paper, ink, chart blue for where you landed, airway magenta for routes and overflights; Barlow Condensed numerals, Barlow text.
+   LAYOUT: stats rail on top, globe with logbook beside it, then countries, cities, records and data bands. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2eee3,#0c141b);--paper:light-dark(#fbf9f3,#121d26);--ink:light-dark(#17222b,#e8eef2);--mute:light-dark(#5a6570,#97a5b0);--line:light-dark(#dcd4c1,#243541);
+--water:light-dark(#bcd8e3,#0f2331);--water2:light-dark(#e2eff3,#1a3a50);--land:light-dark(#f8f4e8,#22333f);--border:light-dark(#b2a68c,#3d5464);
+--route:light-dark(#b0136f,#ff5cb6);--landed:light-dark(#2d6cc0,#5c9cff);--grat:light-dark(#8fb6c4,#1f3b4f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h2{font-size:clamp(28px,3.4vw,40px);font-weight:700}h3{font-size:22px;font-weight:600}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1320px;margin:0 auto}
+.mute{color:var(--mute)}.small{font-size:14px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:6px;border:1.5px solid var(--ink);background:transparent;cursor:pointer;font-weight:600}
+button.pri{background:var(--route);border-color:var(--route);color:#fff}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--landed);outline-offset:2px}
+input,select{min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--paper);width:100%}
+a{color:var(--route)}pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:6px solid var(--route);background:var(--paper)}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:end}
+.head h1{font-size:clamp(40px,6vw,64px);font-weight:700}
+.rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:28px;border-top:2px solid var(--ink)}
+.rail div{padding:14px 16px 4px 0}.rail .num{font-size:clamp(40px,5.5vw,68px);font-weight:700;white-space:nowrap}
+.rail .num small{font-size:.42em;font-weight:600;margin-left:4px}
+.rail p{margin:2px 0 0;color:var(--mute);font-size:15px}
+#status{font-size:14px;color:var(--mute);text-align:right}
+@media(max-width:700px){.rail{grid-template-columns:repeat(2,minmax(0,1fr))}.head{grid-template-columns:1fr}#status{text-align:left}}
+</style>
+<header class="band top" style="padding-bottom:20px"><div class="wrap">
+  <div class="head">
+    <div><h1>Flight Atlas</h1><p class="mute" style="margin:6px 0 0;max-width:60ch">Every flight you have taken, drawn on the globe, along with the countries you set foot in, the ones you only flew over, and how close you came to any town on Earth.</p></div>
+    <div id="status" aria-live="polite">Loading map data…</div>
+  </div>
+  <div class="rail" id="rail">
+    <div><div class="num" id="sCountries">–</div><p>countries set foot in</p></div>
+    <div><div class="num" id="sOver">–</div><p>more flown over, never landed</p></div>
+    <div><div class="num" id="sFlights">–</div><p>flights logged</p></div>
+    <div><div class="num" id="sDist">–</div><p id="sDistP">km flown</p></div>
+  </div>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:24px;align-items:start}
+.fig{position:relative;min-height:340px;height:clamp(420px,68vh,760px);background:var(--paper);border:1.5px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}.fig>canvas:active{cursor:grabbing}
+.ctl{position:absolute;right:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ctl button{background:var(--paper);border-color:var(--line);min-width:44px;padding:0 12px}
+.ctl button[aria-pressed=true]{border-color:var(--ink)}
+.legend{position:absolute;left:12px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;background:color-mix(in srgb,var(--paper) 88%,transparent);padding:6px 10px;border-radius:6px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:14px;padding:5px 9px;border-radius:5px;white-space:nowrap;transform:translate(12px,12px)}
+.detail{margin-top:16px;background:var(--paper);border:1.5px solid var(--line);border-radius:10px;padding:18px 20px}
+.detail .route{font-family:"Barlow Condensed";font-size:32px;font-weight:700;line-height:1.1}
+.seq{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
+.seq li{border:1.5px solid var(--line);border-radius:999px;padding:2px 10px;font-size:14px;white-space:nowrap}
+.seq li.l{border-color:var(--landed);color:var(--landed);font-weight:600}.seq li.w{border-style:dashed;color:var(--mute)}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fig{height:380px}}
+</style>
+<section class="band" style="padding-top:28px"><div class="wrap main">
+  <div>
+    <div class="fig" id="fig">
+      <canvas id="cv" aria-label="Globe showing your flight routes; drag to turn"></canvas>
+      <div class="ctl">
+        <button id="bGlobe" aria-pressed="true">Globe</button><button id="bFlat" aria-pressed="false">Flat</button>
+        <button id="zIn" aria-label="Zoom in">+</button><button id="zOut" aria-label="Zoom out">−</button>
+      </div>
+      <div class="legend"><span><i style="background:var(--landed)"></i>Set foot</span><span><i style="background:var(--landed);opacity:.4"></i>Connection only</span><span><i style="background:var(--route);opacity:.3"></i>Flown over</span><span><i style="background:var(--route);height:3px"></i>Recorded route · dashed: estimate</span></div>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="detail" id="detail"><p class="mute" style="margin:0">Pick a flight in the logbook to see the countries it crossed and the towns under it.</p></div>
+  </div>
+  <div id="panelWrap"></div>
+</div></section>
+
+<style>
+.panel{background:var(--paper);border:1.5px solid var(--line);border-radius:10px;padding:18px}
+.leg{border:1.5px solid var(--line);border-radius:8px;padding:10px 12px 4px;margin:0 0 10px}
+.leg legend{font:600 14px Barlow;padding:0 6px;color:var(--mute)}
+.g4{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+@media(max-width:1100px) and (min-width:901px),(max-width:520px){.g4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.leg .hint{font-size:13px;color:var(--mute);margin:6px 0 0;min-height:1em}
+.leg .rowEnd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.leg .rm{min-height:36px;font-size:13px;border-color:var(--line)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.job{margin-top:14px;border:1.5px solid var(--landed);border-radius:8px;padding:10px 12px;font-size:14px}
+.job .bar{height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}.job .bar i{display:block;height:100%;width:40%;background:var(--landed);animation:slide 1.6s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+.trip{margin:12px 0 2px;font:600 13px Barlow;color:var(--mute)}
+.chip{display:inline-block;font-size:12px;border-radius:999px;padding:0 8px;margin-left:6px;border:1px solid currentColor;white-space:nowrap}
+.chip.rec{color:var(--landed)}.chip.est{color:var(--mute)}.chip.amb{color:var(--route);font-weight:600}.chip.busy{color:var(--ink)}
+.cands{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}.cands button{width:100%;text-align:left;font-weight:500;border-color:var(--line)}
+.edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:8px;align-items:end;margin-top:12px}
+.banner{background:var(--route);color:#fff;padding:10px max(5vw,16px);font-size:15px}.banner a{color:#fff}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:10px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.ac{position:relative}.ac ul{position:absolute;z-index:5;left:0;right:0;top:100%;margin:2px 0 0;padding:4px;list-style:none;background:var(--paper);border:1.5px solid var(--ink);border-radius:6px;max-height:300px;overflow:auto}
+.ac li{padding:8px;border-radius:4px;cursor:pointer;font-size:15px}.ac li[aria-selected=true],.ac li:hover{background:var(--bg)}
+.ac li b{font-family:"Barlow Condensed";font-size:18px;margin-right:6px}
+.msg{font-size:15px;margin:8px 0;min-height:1em}
+.found{border:1.5px dashed var(--route);border-radius:8px;padding:12px;margin:10px 0}
+.chk{display:flex;gap:8px;align-items:center;font-weight:500;font-size:15px;margin:6px 0 12px}.chk input{width:20px;min-height:20px}
+.log{list-style:none;margin:10px 0 0;padding:0;max-height:560px;overflow:auto}
+.log h4{font:600 13px Barlow;color:var(--mute);margin:14px 0 4px}
+.log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:8px;border-radius:6px;border:1.5px solid transparent;cursor:pointer}
+.log li:hover{background:var(--bg)}.log li.sel{border-color:var(--route)}
+.log .r{font-family:"Barlow Condensed";font-size:21px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log .m{font-size:13px;color:var(--mute);grid-column:1}.log .acts{grid-row:1/3;grid-column:2;display:flex;gap:4px}
+.log .acts button{min-height:36px;min-width:36px;padding:0 8px;font-size:13px;border-color:var(--line)}
+.tag{font-size:12px;border:1px solid currentColor;border-radius:3px;padding:0 4px;margin-left:4px}
+.empty{border:1.5px dashed var(--line);border-radius:8px;padding:16px;text-align:center}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:8px;display:flex;gap:10px;align-items:center;z-index:20;max-width:92vw}
+.toast button{border-color:var(--bg);color:var(--bg);min-height:36px}
+</style>
+<template id="panelT">
+<div class="panel">
+  <h3>Add a trip</h3>
+  <p class="mute small" style="margin:4px 0 12px">One row per flight. A trip with connections, like Frankfurt → Istanbul → Delhi, is one row per flight.</p>
+  <form id="tripF" novalidate>
+    <div id="legRows"></div>
+    <div class="btns" style="margin:2px 0 14px"><button type="button" id="addLeg">Add a connecting flight</button></div>
+    <button class="pri" type="submit">Save trip</button>
+    <div class="msg" id="tripMsg" aria-live="polite"></div>
+  </form>
+  <div id="jobBar" class="job" hidden aria-live="polite"></div>
+  <h3 style="margin-top:18px">Logbook</h3>
+  <ul class="log" id="log"></ul>
+</div>
+</template>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);margin-top:22px}
+.stamps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.stamp{border:2px solid var(--landed);border-radius:8px;padding:10px 12px;color:var(--landed);background:var(--paper)}
+.stamp.t{border-style:dashed;opacity:.75}
+.stamp .num{font-size:30px;font-weight:700}.stamp p{margin:2px 0 0;font-size:14px;color:var(--ink);line-height:1.3}
+.bars{list-style:none;padding:0;margin:0}.bars li{margin:0 0 10px}
+.bars .lab{display:flex;justify-content:space-between;gap:10px;font-size:15px}.bars .lab span:last-child{white-space:nowrap;color:var(--mute)}
+.bars .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bars .bar i{display:block;height:100%;background:var(--route);opacity:.75}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" style="background:var(--paper);border-top:1.5px solid var(--line)"><div class="wrap">
+  <h2 id="cTitle">Countries</h2>
+  <div class="two">
+    <div><h3>Set foot in</h3><p class="mute small" style="margin:4px 0 12px">Countries where you started or ended a journey. Dashed: you only changed planes there.</p><div class="stamps" id="stamps"></div></div>
+    <div><h3>Flown over</h3><p class="mute small" style="margin:4px 0 12px">Kilometres of your routes above each country, including ones you landed in.</p><ul class="bars" id="overBars"></ul></div>
+  </div>
+</div></section>
+
+<style>
+.closest{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:clamp(20px,4vw,48px);align-items:start;margin-top:22px}
+.big{font-family:"Barlow Condensed";font-size:clamp(56px,8vw,96px);font-weight:700;line-height:1;color:var(--route);white-space:nowrap}
+.big small{font-size:.38em;margin-left:6px}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:6px;overflow:hidden}.seg button{border:0;border-radius:0;min-width:56px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--mute);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
+.cols3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,48px);margin-top:36px}
+@media(max-width:800px){.closest,.cols3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section class="band"><div class="wrap">
+  <h2>Cities</h2>
+  <div class="closest">
+    <div class="ac"><label for="cityQ">How close have I been to…</label><input id="cityQ" placeholder="Any town over 15,000 people" autocomplete="off"><ul hidden></ul>
+      <p class="mute small">Measures the shortest distance between the town centre and any of your routes, or the airports you landed at.</p></div>
+    <div id="closeOut" aria-live="polite"><p class="mute">Type a town to find your closest approach.</p></div>
+  </div>
+  <div class="cols3">
+    <div><h3>Towns you set foot in</h3><p class="mute small">The town each airport serves.</p><div class="scroll"><table class="stack"><thead><tr><th>Town</th><th>Country</th><th class="n">Visits</th></tr></thead><tbody id="footT"></tbody></table></div></div>
+    <div><h3>Biggest towns you flew over</h3>
+      <p class="small" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mute">Within</span><span class="seg" id="radSeg"></span></p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Town</th><th class="n">Closest</th><th>Flight</th></tr></thead><tbody id="overT"></tbody></table></div><p class="mute small" id="overCount"></p></div>
+  </div>
+</div></section>
+
+<style>
+.recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0;margin-top:22px;border-top:2px solid var(--ink)}
+.recs div{padding:16px 16px 16px 0;border-bottom:1px solid var(--line)}.recs .num{font-size:40px;font-weight:700}.recs p{margin:4px 0 0;font-size:15px;color:var(--mute)}
+</style>
+<section class="band" style="background:var(--paper);border-top:1.5px solid var(--line)"><div class="wrap">
+  <h2>Records</h2><div class="recs" id="recs"></div>
+</div></section>
+
+<style>
+.data{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px);margin-top:22px}
+.data p{margin:6px 0 12px}.btns{display:flex;gap:8px;flex-wrap:wrap}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;padding:8px;border:1.5px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+pre{background:var(--paper);border:1.5px solid var(--line);border-radius:6px;padding:10px;font-size:12.5px;max-height:320px}
+@media(max-width:900px){.data{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><div class="wrap">
+  <h2>Your data</h2>
+  <div class="data">
+    <div><h3>Recorded tracks</h3>
+      <p class="small">Every flight is drawn straight away as an estimate that avoids airspace closed to that airline on that day. The app then looks for the path the aircraft really flew in free, open archives, and stores it once found:</p>
+      <ul class="small" id="provList" style="padding-left:18px;margin:6px 0 12px"></ul>
+      <div class="btns"><button id="bResolve">Look for missing tracks</button></div>
+      <p class="mute small">You can also attach a file to any flight with <b>Track</b> in the logbook: GeoJSON, KML, GPX or CSV, for example a KML export from Flightradar24.</p>
+    </div>
+    <div><h3>Back up and import</h3>
+      <p class="small" id="saveNote"></p>
+      <div class="btns"><button id="bExport">Download backup</button><button id="bImport">Import file</button><button id="bClear">Clear logbook</button></div>
+      <p class="mute small">Import takes a backup, or a CSV of flights with the columns <code>date, from, to, flight</code> (airport codes, IATA or ICAO).</p>
+      <p class="msg" id="dataMsg" aria-live="polite"></p>
+    </div>
+    <div><h3>Where the data comes from</h3>
+      <p class="small">Recorded tracks: <a href="https://www.adsb.lol/docs/open-data/historical/">adsb.lol</a> daily archives (ODbL 1.0, from March 2023) and the <a href="https://opensky-network.org/">OpenSky Network</a> (free for research and non-commercial use).</p>
+      <p class="small">Airports, airlines and flight-number routes: <a href="https://github.com/vradarserver/standing-data">VRS standing data</a> (CC0). Towns: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0). Borders: <a href="https://www.naturalearthdata.com/">Natural Earth</a>.</p>
+      <p class="small">Airspace closures used for estimates are listed in <code>closures.json</code>. Corrections are welcome as pull requests.</p>
+    </div>
+  </div>
+  <input type="file" id="fileIn" hidden accept=".json,.csv,.txt"><input type="file" id="trackIn" hidden accept=".json,.geojson,.kml,.gpx,.csv,.txt">
+</div></section>
+
+<script src="vendor/d3.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const R = 6371.0088, rad = Math.PI / 180;
+const hav = (a, b) => { const dLa = (b[1]-a[1])*rad, dLo = (b[0]-a[0])*rad; const s = Math.sin(dLa/2)**2 + Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.min(1, Math.sqrt(s))); };
+const brg = (a, b) => { const p1 = a[1]*rad, p2 = b[1]*rad, dl = (b[0]-a[0])*rad; return Math.atan2(Math.sin(dl)*Math.cos(p2), Math.cos(p1)*Math.sin(p2) - Math.sin(p1)*Math.cos(p2)*Math.cos(dl)); };
+function segDist(p, a, b) {
+  const d12 = hav(a, b); if (d12 < 0.01) return hav(a, p);
+  const d13 = hav(a, p) / R, dt = brg(a, p) - brg(a, b);
+  if (Math.cos(dt) < 0) return d13 * R;
+  const dxt = Math.asin(Math.sin(d13) * Math.sin(dt));
+  const dat = Math.acos(Math.max(-1, Math.min(1, Math.cos(d13) / Math.cos(dxt)))) * R;
+  return dat > d12 ? hav(b, p) : Math.abs(dxt) * R;
+}
+const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const fmtDate = d => { if (!d) return 'No date'; const [y, m, dd] = d.split('-').map(Number); return new Date(y, m-1, dd).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}); };
+
+/* ---------- data ---------- */
+let AP = [], apBy = new Map(), apIata = new Map(), CITY = [], cityN = [], GRID = new Map(), FEAT = [], MESH = null, NAMES = {}, AIRL = {};
+const shards = new Map(), routeCache = new Map();
+let flights = [], selId = null, radius = 10, ready = false;
+const status = t => { $('#status').textContent = t; };
+
+async function getJSON(url, label, prog) {
+  const res = await fetch(url); if (!res.ok) throw new Error(url + ' ' + res.status);
+  if (!res.body || !prog) return res.json();
+  const rd = res.body.getReader(); const parts = []; let n = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; prog(label, n); }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+async function loadAll() {
+  const got = {}; const prog = (l, n) => { got[l] = n; status('Loading map data… ' + (Object.values(got).reduce((a, b) => a + b, 0) / 1048576).toFixed(1) + ' MB'); };
+  const [ap, topo, names, cities, airl] = await Promise.all([
+    getJSON('data/airports.json', 'a', prog), getJSON('data/countries.json', 'c', prog), getJSON('data/country-names.json', 'n', prog),
+    getJSON('data/cities.json', 't', prog), getJSON('data/airlines.json', 'l', prog)]);
+  AP = ap.map(([icao, iata, name, city, cc, lat, lon]) => ({icao, iata, name, city, cc, ll: [lon, lat], key: norm(iata + ' ' + icao + ' ' + city + ' ' + name)}));
+  for (const a of AP) { apBy.set(a.icao, a); if (a.iata && !apIata.has(a.iata)) apIata.set(a.iata, a); }
+  NAMES = names; AIRL = airl;
+  FEAT = topojson.feature(topo, topo.objects.countries).features;
+  for (const f of FEAT) { f.bb = d3.geoBounds(f); const g = f.geometry; f.polys = (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).map(rings => { let x0 = 180, x1 = -180, y0 = 90, y1 = -90; for (const [x, y] of rings[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } const un = rings.map(r => { const o = [[r[0][0], r[0][1]]]; for (let i = 1; i < r.length; i++) { let dx = r[i][0] - r[i-1][0]; if (dx > 180) dx -= 360; if (dx < -180) dx += 360; o.push([o[i-1][0] + dx, r[i][1]]); } return o; });
+      const wrap = un.some((r, k) => Math.abs(r[r.length - 1][0] - r[0][0]) > 1 || r.some(q => q[0] > 180 || q[0] < -180));
+      const pole = y0 < -85 || un.some(r => Math.abs(r[r.length - 1][0] - r[0][0]) > 1);
+      if (wrap && !pole) { x0 = 180; x1 = -180; for (const [x] of un[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; } }
+      return {rings: wrap && !pole ? un : rings, b: [x0, y0, x1, y1], pole: pole ? {type: 'Polygon', coordinates: rings} : null}; }); }
+  MESH = topojson.mesh(topo, topo.objects.countries, (a, b) => a !== b);
+  CITY = cities.map(([name, cc, lat, lon, pop], i) => ({i, name, cc, ll: [lon, lat], pop}));
+  cityN = CITY.map(c => norm(c.name));
+  for (const c of CITY) { const k = Math.floor(c.ll[1]) + '|' + Math.floor(c.ll[0]); (GRID.get(k) || GRID.set(k, []).get(k)).push(c); }
+}
+const cname = cc => NAMES[cc] || (FEAT.find(f => f.properties.c === cc)?.properties.n) || cc;
+const apLabel = a => a ? (a.iata || a.icao) : '?';
+
+/* ---------- geometry ---------- */
+let lastF = null;
+function inBB(f, p) { const [[x0, y0], [x1, y1]] = f.bb; if (p[1] < y0 || p[1] > y1) return false; return x0 <= x1 ? p[0] >= x0 && p[0] <= x1 : p[0] >= x0 || p[0] <= x1; }
+function inRing(r, x, y) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+function inFeat(f, p) {
+  for (const {rings, b, pole} of f.polys) {
+    const y = p[1];
+    if (pole) { if (d3.geoContains(pole, p)) return true; continue; }
+    if (y < b[1] || y > b[3]) continue;
+    for (const x of [p[0], p[0] + 360, p[0] - 360]) { if (x < b[0] || x > b[2]) continue;
+      if (inRing(rings[0], x, y)) { let hole = false; for (let k = 1; k < rings.length; k++) if (inRing(rings[k], x, y)) { hole = true; break; } if (!hole) return true; } }
+  }
+  return false;
+}
+const cellC = new Map();
+function countryAt(p) {
+  const key = Math.round(p[0] * 20) + ',' + Math.round(p[1] * 20); if (cellC.has(key)) return cellC.get(key);
+  let res = null;
+  if (lastF && inBB(lastF, p) && inFeat(lastF, p)) res = lastF.properties.c;
+  else for (const f of FEAT) if (f !== lastF && inBB(f, p) && inFeat(f, p)) { lastF = f; res = f.properties.c; break; }
+  cellC.set(key, res); return res;
+}
+function nearCities(p, r) {
+  const out = [], dla = Math.ceil(r / 111) , la0 = Math.floor(p[1]), lo0 = Math.floor(p[0]);
+  const dlo = Math.min(180, Math.ceil(r / (111 * Math.max(0.05, Math.cos(p[1] * rad)))));
+  for (let la = la0 - dla; la <= la0 + dla; la++) for (let lo = lo0 - dlo; lo <= lo0 + dlo; lo++) {
+    const L = ((lo + 180) % 360 + 360) % 360 - 180; const g = GRID.get(la + '|' + L); if (g) out.push(...g); }
+  return out;
+}
+const cityOfAp = new Map();
+function apCity(a) {
+  if (cityOfAp.has(a.icao)) return cityOfAp.get(a.icao);
+  const cand = nearCities(a.ll, 45).map(c => ({c, d: hav(c.ll, a.ll)})).filter(x => x.d <= 45);
+  const loc = norm(a.city || '');
+  let pick = loc && cand.filter(x => cityN[x.c.i] === loc || (loc.length > 3 && (cityN[x.c.i].includes(loc) || loc.includes(cityN[x.c.i])))).sort((x, y) => y.c.pop - x.c.pop)[0];
+  if (!pick) pick = cand.filter(x => x.d <= 30).sort((x, y) => y.c.pop - x.c.pop)[0] || cand.sort((x, y) => x.d - y.d)[0];
+  const res = pick ? pick.c : null; cityOfAp.set(a.icao, res); return res;
+}
+function pathOf(f) {
+  if (f.track && f.track.length > 1) return f.track;
+  const pts = [];
+  for (let i = 0; i < f.stops.length - 1; i++) {
+    const a = apBy.get(f.stops[i]).ll, b = apBy.get(f.stops[i+1]).ll, n = Math.max(2, Math.ceil(hav(a, b) / 20)), ip = d3.geoInterpolate(a, b);
+    for (let k = i ? 1 : 0; k <= n; k++) pts.push(ip(k / n));
+  }
+  return pts;
+}
+const cache = new Map();
+function analyse(f) {
+  const key = f.id + '|' + f.stops.join('-') + '|' + (f.track ? f.track.length + ':' + f.updated : 0) + '|' + radius;
+  if (cache.has(key)) return cache.get(key);
+  const pts = pathOf(f); let dist = 0, prev = null, pc;
+  const over = new Map(), seq = [], cities = new Map(); let maxLat = -90, minLat = 90;
+  const ends = f.stops.map(x => apBy.get(x));
+  for (const p of pts) {
+    let c = countryAt(p);
+    if (!c) for (const a of ends) if (Math.abs(a.ll[1] - p[1]) < .5 && hav(a.ll, p) < 25) { c = a.cc; break; }
+    if (prev) { const d = hav(prev, p); dist += d; over.set(pc, (over.get(pc) || 0) + d / 2); over.set(c, (over.get(c) || 0) + d / 2);
+      const mid = d3.geoInterpolate(prev, p)(0.5);
+      for (const ct of nearCities(mid, radius + d / 2 + 1)) { const sd = segDist(ct.ll, prev, p); if (sd <= radius && !(cities.get(ct.i) <= sd)) cities.set(ct.i, sd); } }
+    if (seq[seq.length - 1] !== c) seq.push(c);
+    maxLat = Math.max(maxLat, p[1]); minLat = Math.min(minLat, p[1]); prev = p; pc = c;
+  }
+  const res = {pts, dist, over, seq, cities, maxLat, minLat, line: {type: 'LineString', coordinates: pts}};
+  cache.set(key, res); return res;
+}
+
+/* ---------- data layer: server API, or this browser only (demo) ---------- */
+const LS = 'flight-atlas-legs-v2';
+let MODE = 'local', CONFIG = null, TOKEN = '', samples = [];
+try { TOKEN = localStorage.getItem('flight-atlas-token') || ''; } catch (e) {}
+async function api(path, opt = {}) {
+  const r = await fetch(path, {...opt, headers: {'content-type': 'application/json', ...(TOKEN ? {'x-token': TOKEN} : {})}});
+  if (r.status === 401) { askToken(); throw new Error('This server needs an access token.'); }
+  if (!r.ok) { let d = ''; try { d = (await r.json()).detail; } catch (e) {} throw new Error(typeof d === 'string' && d ? d : Array.isArray(d) ? d.map(x => x.msg).join('; ') : 'Request failed (' + r.status + ')'); }
+  return r.json();
+}
+function askToken() {
+  if (document.querySelector('#tokenF')) return;
+  const f = document.createElement('form'); f.id = 'tokenF'; f.className = 'banner';
+  f.innerHTML = '<label for="tokIn" style="display:inline;margin-right:8px">This server is protected. Access token:</label><input id="tokIn" type="password" style="width:auto;display:inline-block;min-height:36px"> <button style="min-height:36px;border-color:#fff;color:#fff">Unlock</button>';
+  f.onsubmit = e => { e.preventDefault(); TOKEN = $('#tokIn').value; try { localStorage.setItem('flight-atlas-token', TOKEN); } catch (er) {} f.remove(); reload(); };
+  document.body.prepend(f);
+}
+const legToFlight = l => ({id: l.id, trip: l.trip_id, seq: l.seq, date: l.date, fn: l.fn, stops: [l.dep, l.arr], transit: !!l.transit, track: l.track,
+  kind: l.kind, status: l.status, meta: l.meta || {}, candidates: l.candidates || [], updated: l.updated, added: (l.created || 0) * 1000});
+const flightToLeg = f => ({id: f.id, trip_id: f.trip, seq: f.seq || 0, date: f.date || '', fn: f.fn || '', dep: f.stops[0], arr: f.stops[1], transit: !!f.transit,
+  track: f.track, kind: f.kind, status: f.status, meta: f.meta, created: (f.added || Date.now()) / 1000});
+function saveLocal() { if (MODE !== 'local') return; try { localStorage.setItem(LS, JSON.stringify(flights.filter(f => !f.sample).map(flightToLeg))); } catch (e) {} }
+function loadLocal() { try { return JSON.parse(localStorage.getItem(LS) || '[]').map(legToFlight); } catch (e) { return []; } }
+async function detectMode() {
+  try { const r = await fetch('api/config'); if (!r.ok) throw 0; CONFIG = await r.json(); MODE = 'server'; } catch (e) { MODE = 'local'; }
+}
+async function reload() {
+  if (MODE === 'server') { try { flights = (await api('api/legs')).map(legToFlight).concat(samples); } catch (e) { status(e.message); } }
+  else flights = loadLocal().concat(samples);
+  flights = flights.filter(f => f.stops.every(s => apBy.has(s)));
+  refresh();
+}
+async function addTrip(legs) {
+  dropSamples();
+  if (MODE === 'server') { const r = await api('api/trips', {method: 'POST', body: JSON.stringify({legs})}); await reload(); poll(); return r.ids; }
+  const trip = uid(), ids = [];
+  legs.forEach((l, i) => { const id = uid(); ids.push(id); flights.push({id, trip, seq: i, date: l.date, fn: l.fn, stops: [l.dep, l.arr], transit: l.transit, track: null, kind: '', status: 'local', meta: {}, added: Date.now()}); });
+  saveLocal(); refresh(); return ids;
+}
+async function patchLeg(f, fields) {
+  if (f.sample) { Object.assign(f, fields); refresh(); return; }
+  if (MODE === 'server') { await api('api/legs/' + encodeURIComponent(f.id), {method: 'PATCH', body: JSON.stringify(fields)}); await reload(); poll(); return; }
+  if (fields.dep) f.stops = [fields.dep, f.stops[1]]; if (fields.arr) f.stops = [f.stops[0], fields.arr];
+  for (const k of ['date', 'fn', 'transit']) if (k in fields) f[k] = fields[k];
+  saveLocal(); refresh();
+}
+async function deleteLeg(f) {
+  if (f.sample) { samples = samples.filter(x => x !== f); flights = flights.filter(x => x !== f); refresh(); return; }
+  if (MODE === 'server') await api('api/legs/' + encodeURIComponent(f.id), {method: 'DELETE'});
+  flights = flights.filter(x => x.id !== f.id); saveLocal(); refresh();
+}
+async function restoreLegs(list) {
+  if (MODE === 'server') { await api('api/import', {method: 'POST', body: JSON.stringify({legs: list.map(flightToLeg)})}); await reload(); return; }
+  flights.push(...list); saveLocal(); refresh();
+}
+async function setTrack(f, pts, source) {
+  if (MODE === 'server' && !f.sample) { await api('api/legs/' + encodeURIComponent(f.id) + '/track', {method: 'POST', body: JSON.stringify({points: pts, source})}); await reload(); return; }
+  Object.assign(f, {track: pts, kind: 'manual', status: 'found', meta: {source}}); saveLocal(); refresh();
+}
+function dropSamples() { if (!samples.length) return; flights = flights.filter(f => !f.sample); samples = []; }
+let pollT = 0, lastSig = '';
+async function poll() {
+  clearTimeout(pollT); if (MODE !== 'server') return;
+  let j; try { j = await api('api/jobs'); } catch (e) { return; }
+  const busy = j.running || j.queued || flights.some(f => f.status === 'pending' || f.status === 'searching');
+  renderJob(j);
+  const legs = await api('api/legs').catch(() => null);
+  if (legs) { const sig = legs.map(l => l.id + l.updated).join(); if (sig !== lastSig) { lastSig = sig; flights = legs.map(legToFlight).concat(samples).filter(f => f.stops.every(s => apBy.has(s))); refresh(); } }
+  if (busy) pollT = setTimeout(poll, 2500);
+}
+function renderJob(j) {
+  const el = $('#jobBar'); if (!el) return;
+  if (!j || (!j.running && !j.queued)) { el.hidden = true; return; }
+  const mb = j.bytes ? ' · ' + (j.bytes / 1048576).toFixed(0) + ' MB read' : '';
+  const what = j.phase === 'adsb.lol' ? 'Searching the adsb.lol archive. Each day is about 3 GB, read once.' : j.phase === 'opensky' ? 'Asking OpenSky' : j.phase === 'estimating' ? 'Drawing estimated routes' : 'Queued';
+  el.hidden = false; el.innerHTML = `<b>${esc(what)}</b><div class="mute">${esc(j.detail || '')}${esc(mb)}</div><div class="bar"><i></i></div>`;
+}
+
+/* ---------- routes by flight number ---------- */
+async function shard(ch) {
+  if (!shards.has(ch)) shards.set(ch, getJSON('data/routes-' + ch + '.json').catch(() => ({})));
+  return shards.get(ch);
+}
+async function lookup(raw) {
+  const s = raw.toUpperCase().replace(/[\s-]+/g, '');
+  const m = s.match(/^([A-Z0-9]{2,3}?)0*(\d{1,4})[A-Z]?$/); if (!m) return null;
+  const cands = []; const m3 = s.match(/^([A-Z]{3})0*(\d{1,4})[A-Z]?$/); if (m3) cands.push([m3[1], m3[2]]);
+  const m2 = s.match(/^([A-Z0-9]{2})0*(\d{1,4})[A-Z]?$/); if (m2) cands.push([m2[1], m2[2]]);
+  for (const [al, num] of cands) {
+    const sh = await shard(al[0]); const str = sh[al]; if (!str) continue;
+    if (!routeCache.has(al)) { const mp = new Map(); for (const e of str.split(';')) { const [n, cs] = e.split(':'); mp.set(n, cs.split('-').map(x => AP[parseInt(x, 36)].icao)); } routeCache.set(al, mp); }
+    const r = routeCache.get(al).get(String(+num)); if (r) return {fn: al + (+num), al, stops: r};
+  }
+  return null;
+}
+const callsign = fn => { const m = (fn || '').match(/^([A-Z0-9]{2,3}?)(\d{1,4})$/); if (!m) return ''; const icao = m[1].length === 3 ? m[1] : (AIRL[m[1]] || [])[1]; return icao ? icao + m[2] : ''; };
+
+/* ---------- globe ---------- */
+const cv = $('#cv'), ctx = cv.getContext('2d'), fig = $('#fig');
+let mode = 'globe', rot = [-20, -25], zoom = 1, proj = d3.geoOrthographic(), anim = null, status3 = new Map();
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+let PAL = null;
+function pal() { const o = {}; for (const k of ['bg','paper','ink','mute','water','water2','land','border','route','landed','grat']) { probe.style.color = 'var(--' + k + ')'; o[k] = getComputedStyle(probe).color; } return o; }
+function setProj() {
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (mode === 'globe') proj = d3.geoOrthographic().clipAngle(90).precision(0.4).rotate(rot).translate([W/2, H/2]).scale(Math.min(W, H) / 2 * 0.9 * zoom);
+  else { proj = d3.geoEqualEarth().rotate([rot[0], 0]).precision(0.4); proj.fitSize([W, H], {type: 'Sphere'}); proj.scale(proj.scale() * 0.96 * zoom).translate([W/2, H/2]); }
+}
+let raf = 0; const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
+function draw() {
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (!ready) return; if (!PAL) PAL = pal(); const P = PAL; setProj();
+  const path = d3.geoPath(proj, ctx), [cx, cy] = proj.translate(), s = proj.scale();
+  ctx.beginPath(); path({type: 'Sphere'});
+  if (mode === 'globe') { const g = ctx.createRadialGradient(cx - s*.35, cy - s*.4, s*.1, cx, cy, s); g.addColorStop(0, P.water2); g.addColorStop(1, P.water); ctx.fillStyle = g; } else ctx.fillStyle = P.water;
+  ctx.fill();
+  ctx.beginPath(); path(d3.geoGraticule10()); ctx.strokeStyle = P.grat; ctx.lineWidth = .5; ctx.globalAlpha = .6; ctx.stroke(); ctx.globalAlpha = 1;
+  const groups = [[0, P.land, 1], [1, P.route, .28], [2, P.landed, .35], [3, P.landed, .8]];
+  ctx.beginPath(); for (const f of FEAT) path(f); ctx.fillStyle = P.land; ctx.fill();
+  for (const [st, col, al] of groups.slice(1)) { ctx.beginPath(); let any = false; for (const f of FEAT) if (status3.get(f.properties.c) === st) { path(f); any = true; } if (any) { ctx.fillStyle = col; ctx.globalAlpha = al; ctx.fill(); ctx.globalAlpha = 1; } }
+  ctx.beginPath(); path(MESH); ctx.strokeStyle = P.border; ctx.lineWidth = .6; ctx.stroke();
+  const sel = flights.find(f => f.id === selId);
+  for (const f of flights) { if (f === sel) continue; drawRoute(path, f, P, false); }
+  if (sel) drawRoute(path, sel, P, true);
+  // airports
+  const center = mode === 'globe' ? [-rot[0], -rot[1]] : null, used = new Map();
+  for (const f of flights) f.stops.forEach((c, i) => used.set(c, Math.max(used.get(c) || 0, f === sel ? 2 : 1)));
+  ctx.font = '600 12px Barlow, sans-serif'; ctx.textBaseline = 'middle';
+  const showLab = zoom > 1.4 || used.size <= 24;
+  for (const [c, lvl] of used) {
+    const a = apBy.get(c); if (!a) continue; if (center && d3.geoDistance(a.ll, center) > Math.PI / 2) continue;
+    const [x, y] = proj(a.ll); ctx.beginPath(); ctx.arc(x, y, lvl === 2 ? 5 : 3.5, 0, 7); ctx.fillStyle = P.paper; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = P.landed; ctx.stroke();
+    if (showLab || lvl === 2) { const t = apLabel(a); ctx.lineWidth = 3.5; ctx.strokeStyle = P.paper; ctx.strokeText(t, x + 7, y - 7); ctx.fillStyle = P.ink; ctx.fillText(t, x + 7, y - 7); }
+  }
+  if (mode === 'globe') { const g = ctx.createRadialGradient(cx, cy, s * .75, cx, cy, s); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,20,40,.18)'); ctx.beginPath(); path({type: 'Sphere'}); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = P.border; ctx.lineWidth = 1; ctx.stroke(); }
+}
+function drawRoute(path, f, P, sel) {
+  const an = analyse(f); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); path(an.line); ctx.strokeStyle = P.route; ctx.globalAlpha = sel ? .25 : .12; ctx.lineWidth = sel ? 9 : 5; ctx.stroke();
+  ctx.globalAlpha = selId && !sel ? .55 : 1; ctx.lineWidth = sel ? 3 : 1.8; ctx.setLineDash(isRecorded(f) ? [] : [6, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+}
+function flyTo(f) {
+  const an = analyse(f), c = d3.geoCentroid(an.line), d = an.dist;
+  const z1 = mode === 'globe' ? (d < 1200 ? 3 : d < 3000 ? 2 : d < 6000 ? 1.4 : 1) : (d < 3000 ? 2.2 : 1);
+  const r1 = [-c[0], mode === 'globe' ? -c[1] : rot[1]], r0 = rot.slice(), z0 = zoom;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { rot = r1; zoom = z1; redraw(); return; }
+  const ir = d3.interpolate(r0, [r0[0] + ((((r1[0] - r0[0]) % 360) + 540) % 360 - 180), r1[1]]), iz = d3.interpolate(z0, z1);
+  if (anim) anim.stop(); anim = d3.timer(t => { const k = d3.easeCubicInOut(Math.min(1, t / 1000)); rot = ir(k); zoom = iz(k); draw(); if (k >= 1) { anim.stop(); anim = null; } });
+}
+d3.select(cv).call(d3.drag().on('start', e => { if (anim) { anim.stop(); anim = null; } e.subject.r0 = rot.slice(); e.subject.x0 = e.x; e.subject.y0 = e.y; })
+  .subject(() => ({})).on('drag', e => { const k = 70 / proj.scale(); const s = e.subject;
+    rot = [s.r0[0] + (e.x - s.x0) * k * (mode === 'globe' ? 1 : 1.6), mode === 'globe' ? Math.max(-90, Math.min(90, s.r0[1] - (e.y - s.y0) * k)) : s.r0[1]]; $('#tip').hidden = true; redraw(); }));
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(.8, Math.min(10, zoom * Math.exp(-e.deltaY * .0015))); redraw(); }, {passive: false});
+$('#zIn').onclick = () => { zoom = Math.min(10, zoom * 1.4); redraw(); };
+$('#zOut').onclick = () => { zoom = Math.max(.8, zoom / 1.4); redraw(); };
+const setMode = m => { mode = m; zoom = 1; $('#bGlobe').setAttribute('aria-pressed', m === 'globe'); $('#bFlat').setAttribute('aria-pressed', m === 'flat'); redraw(); };
+$('#bGlobe').onclick = () => setMode('globe'); $('#bFlat').onclick = () => setMode('flat');
+cv.addEventListener('pointermove', e => {
+  if (!ready || e.buttons) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, p = proj.invert([x, y]), tip = $('#tip');
+  if (!p || isNaN(p[0]) || (mode === 'globe' && d3.geoDistance(p, [-rot[0], -rot[1]]) > Math.PI / 2)) { tip.hidden = true; return; }
+  const c = countryAt(p); if (!c) { tip.hidden = true; return; }
+  const st = status3.get(c); const lab = ['', 'flown over', 'connection only', 'set foot'][st || 0];
+  tip.textContent = cname(c) + (lab ? ' · ' + lab : ''); tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.hidden = false;
+});
+cv.addEventListener('pointerleave', () => { $('#tip').hidden = true; });
+const ro = new ResizeObserver(redraw); ro.observe(fig);
+const themeObs = new MutationObserver(() => { PAL = null; redraw(); }); themeObs.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { PAL = null; redraw(); });
+
+/* ---------- aggregate + render ---------- */
+let AGG = null;
+function aggregate() {
+  const foot = new Map(), touch = new Set(), over = new Map(), footCity = new Map(), overCity = new Map(), aps = new Set(), als = new Set(), routes = new Map();
+  let dist = 0, mins = 0, maxLat = -90, minLat = 90, longest = null, shortest = null;
+  for (const f of flights) {
+    const an = analyse(f); dist += an.dist; mins += an.dist / 800 * 60 + 30 * (f.stops.length - 1);
+    if (an.maxLat > maxLat) maxLat = an.maxLat; if (an.minLat < minLat) minLat = an.minLat;
+    if (!longest || an.dist > longest.d) longest = {f, d: an.dist}; if (!shortest || an.dist < shortest.d) shortest = {f, d: an.dist};
+    for (const [c, km] of an.over) over.set(c, (over.get(c) || 0) + km);
+    f.stops.forEach(s => { const a = apBy.get(s); aps.add(s); touch.add(a.cc); });
+    const feet = [f.stops[0]]; if (!f.transit) feet.push(f.stops[f.stops.length - 1]);
+    for (const s of feet) { const a = apBy.get(s); const e = foot.get(a.cc) || {n: 0}; e.n++; foot.set(a.cc, e); const ct = apCity(a); if (ct) footCity.set(ct.i, (footCity.get(ct.i) || 0) + 1); }
+    for (const [ci, d] of an.cities) { const e = overCity.get(ci); if (!e || d < e.d) overCity.set(ci, {d, f}); }
+    const al = (f.fn || '').match(/^([A-Z0-9]{2,3}?)\d/); if (al) als.add(al[1]);
+    const rk = [f.stops[0], f.stops[f.stops.length - 1]].sort().join('–'); routes.set(rk, (routes.get(rk) || 0) + 1);
+  }
+  status3 = new Map();
+  for (const [c] of over) if (c) status3.set(c, 1);
+  for (const c of touch) status3.set(c, 2);
+  for (const [c] of foot) status3.set(c, 3);
+  AGG = {foot, touch, over, footCity, overCity, aps, als, routes, dist, mins, maxLat, minLat, longest, shortest};
+}
+let centered = false;
+function refresh() {
+  if (!ready) return; aggregate(); renderAll();
+  if (!centered && flights.length) { centered = true; const c = d3.geoCentroid({type: 'MultiPoint', coordinates: flights.flatMap(f => f.stops.map(s => apBy.get(s).ll))}); if (isFinite(c[0])) rot = [-c[0], Math.max(-60, Math.min(60, -c[1]))]; }
+  redraw();
+}
+function renderAll() {
+  const A = AGG, nf = flights.length;
+  const onlyOver = [...A.over.keys()].filter(c => c && !A.foot.has(c));
+  $('#sCountries').textContent = A.foot.size; $('#sOver').textContent = onlyOver.length; $('#sFlights').textContent = nf;
+  $('#sDist').innerHTML = A.dist >= 1e5 ? esc((A.dist / 1000).toFixed(0)) + '<small>k</small>' : esc(fmt(A.dist));
+  $('#sDistP').textContent = 'km flown, ' + (A.dist / 40075).toFixed(1) + '× around the Earth';
+  const sample = flights.some(f => f.sample);
+  status(sample ? 'Showing sample trips. They disappear when you add your own.' : nf ? 'Drag the globe to turn it.' : 'Add your first trip to begin.');
+  renderLog(); renderDetail(); renderCountries(onlyOver); renderCities(); renderRecs();
+}
+const legLabel = f => f.stops.map(s => apLabel(apBy.get(s))).join(' → ');
+const isRecorded = f => f.kind === 'recorded' || f.kind === 'manual';
+function chip(f) {
+  if (f.sample) return '<span class="chip est">sample</span>';
+  if (f.status === 'searching') return '<span class="chip busy">searching archive…</span>';
+  if (f.status === 'pending') return '<span class="chip busy">queued</span>';
+  if (f.status === 'ambiguous') return '<span class="chip amb">pick your flight</span>';
+  if (f.kind === 'manual') return '<span class="chip rec">your file</span>';
+  if (f.kind === 'recorded') return `<span class="chip rec">recorded${(f.meta.coverage ?? 1) < .5 ? ', partly' : ''}</span>`;
+  if (f.kind === 'estimate') { const av = (f.meta.avoided || []).flatMap(a => a.name.match(/^[A-Z][a-z]+/) || []); return `<span class="chip est">estimate${av.length ? ', avoids ' + esc([...new Set(av)].slice(0, 2).join(' & ')) : ''}</span>`; }
+  return '<span class="chip est">straight line</span>';
+}
+function renderLog() {
+  const el = $('#log'); if (!el) return;
+  if (!flights.length) { el.innerHTML = '<li class="empty" style="display:block;cursor:default"><p style="margin:0 0 10px">Your logbook is empty. Add a trip above, or look around first.</p><button id="bSample">Show sample trips</button></li>'; $('#bSample').onclick = loadSample; return; }
+  const trips = new Map();
+  for (const f of flights) { const k = f.trip || f.id; (trips.get(k) || trips.set(k, []).get(k)).push(f); }
+  const list = [...trips.values()].map(ls => ls.sort((a, b) => (a.seq || 0) - (b.seq || 0) || (a.date || '').localeCompare(b.date || '')))
+    .sort((a, b) => (b[0].date || '').localeCompare(a[0].date || '') || (b[0].added || 0) - (a[0].added || 0));
+  let h = '';
+  for (const ls of list) {
+    const route = [ls[0].stops[0], ...ls.map(f => f.stops[1])].map(s => apLabel(apBy.get(s))).join(' → ');
+    h += `<li class="trip" role="presentation">${esc(fmtDate(ls[0].date))}${ls.length > 1 ? ' · ' + esc(route) + ' · ' + ls.length + ' flights' : ''}</li>`;
+    for (const f of ls) {
+      const an = analyse(f);
+      h += `<li data-id="${esc(f.id)}" class="${f.id === selId ? 'sel' : ''}" tabindex="0"><span class="r">${esc(legLabel(f))}</span>
+        <span class="m">${esc(f.fn || 'No flight no.')} · ${fmt(an.dist)} km${chip(f)}${f.transit ? '<span class="chip est">connection</span>' : ''}</span>
+        <span class="acts"><button data-a="track" aria-label="Attach a track file">Track</button><button data-a="del" aria-label="Delete flight">✕</button></span></li>`;
+    }
+  }
+  el.innerHTML = h;
+}
+const utc = t => t ? new Date(t * 1000).toISOString().slice(11, 16) + ' UTC' : '';
+function sourceText(f) {
+  const m = f.meta || {};
+  if (f.sample) return 'Sample flight, drawn as a straight line.';
+  if (f.kind === 'manual') return `Track from your file (${esc(m.source || 'uploaded')}).`;
+  if (f.kind === 'recorded') return `Recorded by ${esc(m.source)} receivers${m.registration ? ': ' + esc(m.registration) : ''}${m.aircraft ? ' (' + esc(m.aircraft) + ')' : ''}${(m.callsigns || []).length ? ', callsign ' + esc(m.callsigns.join('/')) : ''}${m.takeoff ? ', took off ' + esc(utc(m.takeoff)) : ''}. Receivers covered ${Math.round((m.coverage ?? 1) * 100)}% of the route; gaps, usually over oceans, are filled with the shortest path${(m.notes || []).length ? ' (' + esc(m.notes.join(', ')) + ')' : ''}.`;
+  if (f.status === 'ambiguous') return 'Several aircraft flew this route that day and none carried your flight number as its callsign. Pick yours:';
+  if (f.status === 'pending' || f.status === 'searching') return 'Looking for the recorded track…';
+  let t = MODE === 'local' ? 'Straight line. Run the Flight Atlas server to get recorded tracks and closure-aware routes.' : 'Estimated route.';
+  if ((m.searched || []).length) t += ' No recorded track found in ' + esc(m.searched.join(' or ')) + ' for this date.';
+  else if (MODE === 'server' && f.date && f.date < '2023-03-01') t += ' Free recorded tracks start in March 2023 (adsb.lol). For older flights, attach a track file or enable OpenSky’s archive.';
+  else if (MODE === 'server' && !f.date) t += ' Add a date to look for the recorded track.';
+  if ((m.avoided || []).length) t += ' Routed around: ' + m.avoided.map(a => esc(a.name) + ' (' + esc(fmtDate(a.from)) + (a.to ? ' to ' + esc(fmtDate(a.to)) : ', still in force') + ')').join('; ') + '.';
+  return t;
+}
+function renderDetail() {
+  const f = flights.find(x => x.id === selId), el = $('#detail');
+  if (!f) { el.innerHTML = '<p class="mute" style="margin:0">' + (flights.length ? 'Pick a flight in the logbook to see its route source, the countries it crossed and the towns under it.' : 'Your routes will appear on the globe as you add flights.') + '</p>'; return; }
+  const an = analyse(f), aps = f.stops.map(s => apBy.get(s));
+  const landedCC = new Set(aps.map(a => a.cc)), uniq = [...new Set(an.seq.filter(Boolean))], water = an.over.get(null) || 0;
+  const seq = uniq.map(c => `<li class="${landedCC.has(c) ? 'l' : ''}">${esc(cname(c))} · ${fmt(an.over.get(c) || 0)} km</li>`).concat(water >= 1 ? [`<li class="w">Open water · ${fmt(water)} km</li>`] : []);
+  const top = [...an.cities].map(([i, d]) => ({c: CITY[i], d})).sort((a, b) => b.c.pop - a.c.pop).slice(0, 8);
+  const cands = f.status === 'ambiguous' ? `<ul class="cands">${f.candidates.map((c, i) => `<li><button data-c="${i}">${esc((c.callsigns || []).join('/') || 'no callsign')} · ${esc(c.registration || c.hex)} · ${esc(c.aircraft || '')} · took off ${esc(utc(c.takeoff))}${c.start_ok && c.end_ok ? '' : ' · partly recorded'}</button></li>`).join('')}</ul>` : '';
+  el.innerHTML = `<div class="route">${aps.map(a => esc(apLabel(a))).join(' → ')}</div>
+    <p class="mute" style="margin:4px 0 0">${aps.map(a => esc(a.city || a.name)).join(' to ')} · ${esc(f.fn || 'no flight number')} · ${esc(fmtDate(f.date))} · ${fmt(an.dist)} km</p>
+    <p class="small" style="margin:10px 0 0">${sourceText(f)}</p>${cands}
+    <ul class="seq" aria-label="Countries crossed, in order of first entry">${seq.join('')}</ul>
+    <p class="small" style="margin:12px 0 0">${top.length ? 'Largest towns within ' + radius + ' km of the route: ' + top.map(t => esc(t.c.name) + ' (' + t.d.toFixed(1) + ' km)').join(', ') : 'No towns over 15,000 people within ' + radius + ' km of this route.'}</p>
+    <label class="chk" style="margin:12px 0 0"><input type="checkbox" id="dTransit" ${f.transit ? 'checked' : ''}> Connection: I didn't leave the airport at ${esc(apLabel(aps[aps.length - 1]))}</label>
+    ${f.sample ? '' : `<form class="edit" id="dEdit"><div><label for="eDate">Date</label><input type="date" id="eDate" value="${esc(f.date)}"></div><div><label for="eFn">Flight no.</label><input id="eFn" value="${esc(f.fn)}" autocomplete="off"></div><button>Save</button></form>`}`;
+  $('#dTransit').onchange = e => patchLeg(f, {transit: e.target.checked}).catch(er => toast(er.message));
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => { try { await api('api/legs/' + encodeURIComponent(f.id) + '/choose', {method: 'POST', body: JSON.stringify({index: +b.dataset.c})}); await reload(); } catch (er) { toast(er.message); } });
+  const ed = $('#dEdit'); if (ed) ed.onsubmit = e => { e.preventDefault(); patchLeg(f, {date: $('#eDate').value, fn: $('#eFn').value.toUpperCase().replace(/\s+/g, '')}).then(() => toast('Saved. Looking for the track again.')).catch(er => toast(er.message)); };
+}
+function renderCountries(onlyOver) {
+  const A = AGG; $('#cTitle').textContent = flights.length ? `${A.foot.size} countries set foot in, ${onlyOver.length} more seen from above` : 'Countries';
+  const st = [...A.touch].map(c => ({c, n: A.foot.get(c)?.n || 0, t: !A.foot.has(c)})).sort((a, b) => a.t - b.t || b.n - a.n || cname(a.c).localeCompare(cname(b.c)));
+  $('#stamps').innerHTML = st.length ? st.map(s => `<div class="stamp ${s.t ? 't' : ''}"><div class="num">${esc(s.c)}</div><p>${esc(cname(s.c))}</p><p class="mute small">${s.t ? 'connection only' : s.n + (s.n === 1 ? ' arrival or departure' : ' arrivals and departures')}</p></div>`).join('') : '<p class="mute">Nothing yet.</p>';
+  const ov = [...A.over].filter(([c]) => c).sort((a, b) => b[1] - a[1]); const mx = ov[0]?.[1] || 1, water = A.over.get(null) || 0;
+  $('#overBars').innerHTML = ov.slice(0, 40).map(([c, km]) => `<li><div class="lab"><span>${esc(cname(c))}${A.foot.has(c) ? '' : ' <span class="tag">never landed</span>'}</span><span>${fmt(km)} km</span></div><div class="bar"><i style="width:${(km / mx * 100).toFixed(1)}%"></i></div></li>`).join('')
+    + (water ? `<li class="mute small">Plus ${fmt(water)} km over open water (${(water / (A.dist || 1) * 100).toFixed(0)}% of all your flying).</li>` : '') + (ov.length > 40 ? `<li class="mute small">And ${ov.length - 40} more.</li>` : '');
+}
+function renderCities() {
+  const A = AGG;
+  const fc = [...A.footCity].map(([i, n]) => ({c: CITY[i], n})).sort((a, b) => b.n - a.n || b.c.pop - a.c.pop);
+  $('#footT').innerHTML = fc.length ? fc.slice(0, 30).map(x => `<tr><td>${esc(x.c.name)}</td><td>${esc(cname(x.c.cc))}</td><td class="n">${x.n}</td></tr>`).join('') : '<tr><td colspan="3" class="mute">Nothing yet.</td></tr>';
+  const oc = [...A.overCity].map(([i, e]) => ({c: CITY[i], ...e})).sort((a, b) => b.c.pop - a.c.pop);
+  $('#overT').innerHTML = oc.length ? oc.slice(0, 30).map(x => `<tr><td>${esc(x.c.name)}, ${esc(x.c.cc)}</td><td class="n">${x.d.toFixed(1)} km</td><td>${esc(x.f.fn || x.f.stops.map(s => apLabel(apBy.get(s))).join('–'))}</td></tr>`).join('') : '<tr><td colspan="3" class="mute">No towns within this distance yet.</td></tr>';
+  $('#overCount').textContent = oc.length ? `${fmt(oc.length)} towns over 15,000 people lie within ${radius} km of your routes.` : '';
+  $('#radSeg').innerHTML = [5, 10, 25, 50].map(r => `<button aria-pressed="${r === radius}" data-r="${r}">${r} km</button>`).join('');
+  if (lastCity != null) showClosest(lastCity);
+}
+function renderRecs() {
+  const A = AGG; if (!flights.length) { $('#recs').innerHTML = '<div><p>Records appear once you log flights.</p></div>'; return; }
+  const top = [...A.routes].sort((a, b) => b[1] - a[1])[0], rl = k => k.split('–').map(c => apLabel(apBy.get(c))).join('–');
+  const lab = f => esc(f.stops.map(s => apLabel(apBy.get(s))).join('→'));
+  const r = [[fmt(A.dist / 384400 * 100) + '%', 'of the way to the Moon'], [fmt(A.mins / 60) + ' h', 'in the air, estimated at 800 km/h plus taxi time'],
+    [fmt(A.longest.d) + ' km', 'longest flight, ' + lab(A.longest.f)], [fmt(A.shortest.d) + ' km', 'shortest flight, ' + lab(A.shortest.f)],
+    [A.aps.size, 'airports used'], [A.als.size, 'airlines, going by flight numbers'],
+    [top[1] + '×', 'most flown route, ' + esc(rl(top[0]))],
+    [Math.abs(A.maxLat).toFixed(1) + '°' + (A.maxLat >= 0 ? 'N' : 'S'), 'farthest north you’ve flown'], [Math.abs(A.minLat).toFixed(1) + '°' + (A.minLat >= 0 ? 'N' : 'S'), 'farthest south you’ve flown']];
+  $('#recs').innerHTML = r.map(([n, p]) => `<div><div class="num">${esc(n)}</div><p>${p}</p></div>`).join('');
+}
+let lastCity = null;
+function showClosest(i) {
+  lastCity = i; const c = CITY[i], out = $('#closeOut');
+  if (!flights.length) { out.innerHTML = '<p class="mute">Log some flights first.</p>'; return; }
+  let best = Infinity, bf = null;
+  for (const f of flights) { const pts = analyse(f).pts; for (let k = 1; k < pts.length; k++) { const a = pts[k-1], b = pts[k]; const da = hav(a, c.ll); if (da - hav(a, b) > best) continue; const d = segDist(c.ll, a, b); if (d < best) { best = d; bf = f; } } }
+  let land = Infinity, lap = null; for (const f of flights) { const feet = f.transit ? [f.stops[0]] : [f.stops[0], f.stops[f.stops.length - 1]]; for (const s of feet) { const a = apBy.get(s), d = hav(a.ll, c.ll); if (d < land) { land = d; lap = a; } } }
+  const fl = bf ? esc(bf.fn || bf.stops.map(s => apLabel(apBy.get(s))).join('→')) + (bf.date ? ', ' + esc(fmtDate(bf.date)) : '') : '';
+  const been = land <= 40;
+  out.innerHTML = `<h3>${esc(c.name)}, ${esc(cname(c.cc))}</h3><div class="big">${best < 1 ? '<1' : fmt(best)}<small>km</small></div>
+    <p style="margin:6px 0 0">${been ? `You've been there: you landed at <b>${esc(apLabel(lap))}</b>, ${land.toFixed(0)} km from the town centre.` : best <= 15 ? `You flew right over it on <b>${fl}</b>.` : `Your closest pass was on <b>${fl}</b>.`}</p>
+    ${!been && isFinite(land) ? `<p class="mute small" style="margin:4px 0 0">The nearest airport you set foot at is ${esc(apLabel(lap))} (${esc(lap.city || lap.name)}), ${fmt(land)} km away.</p>` : ''}`;
+}
+
+/* ---------- autocomplete ---------- */
+function auto(input, source, pick) {
+  const ul = input.parentElement.querySelector('ul'); let items = [], cur = -1;
+  const show = () => { ul.innerHTML = items.map((it, i) => `<li role="option" aria-selected="${i === cur}" data-i="${i}">${it.html}</li>`).join(''); ul.hidden = !items.length; };
+  input.addEventListener('input', () => { input.dataset.v = ''; items = ready ? source(input.value.trim()).slice(0, 8) : []; cur = items.length ? 0 : -1; show(); });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && input.closest('form')) e.preventDefault();
+    if (ul.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; show(); }
+    else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); choose(cur); } else if (e.key === 'Escape') ul.hidden = true;
+  });
+  const choose = i => { const it = items[i]; input.value = it.text; input.dataset.v = it.v; ul.hidden = true; pick && pick(it.v); };
+  ul.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
+  input.addEventListener('blur', () => setTimeout(() => { ul.hidden = true; }, 120));
+}
+function apSource(q) {
+  if (!q) return []; const u = q.toUpperCase(), n = norm(q), res = [];
+  const ex = apIata.get(u) || apBy.get(u); if (ex) res.push(ex);
+  for (const a of AP) { if (res.length >= 40) break; if (a !== ex && a.key.includes(n)) res.push(a); }
+  res.sort((a, b) => (b === ex) - (a === ex) || (!!b.iata) - (!!a.iata) || (norm(a.city).startsWith(n) ? 0 : 1) - (norm(b.city).startsWith(n) ? 0 : 1));
+  return res.map(a => ({v: a.icao, text: apLabel(a) + ' ' + (a.city || a.name), html: `<b>${esc(apLabel(a))}</b>${esc(a.name)} <span class="mute">${esc(a.city)}, ${esc(a.cc)}</span>`}));
+}
+function citySource(q) {
+  if (q.length < 2) return []; const n = norm(q), res = [];
+  for (let i = 0; i < CITY.length; i++) if (cityN[i].startsWith(n)) res.push(CITY[i]);
+  if (res.length < 8) for (let i = 0; i < CITY.length && res.length < 30; i++) if (!cityN[i].startsWith(n) && cityN[i].includes(n)) res.push(CITY[i]);
+  return res.sort((a, b) => b.pop - a.pop).map(c => ({v: c.i, text: c.name + ', ' + cname(c.cc), html: `${esc(c.name)} <span class="mute">${esc(cname(c.cc))} · ${fmt(c.pop)} people</span>`}));
+}
+const resolveAp = input => { const v = input.dataset.v; if (v && apBy.has(v)) return v; const u = input.value.trim().toUpperCase().split(/\s/)[0]; const a = apIata.get(u) || apBy.get(u); return a ? a.icao : null; };
+
+/* ---------- trip form ---------- */
+$('#panelWrap').appendChild($('#panelT').content.cloneNode(true));
+auto($('#cityQ'), citySource, i => showClosest(+i));
+let legN = 0;
+function legRow(prev) {
+  const i = legN++, fs = document.createElement('fieldset'); fs.className = 'leg';
+  fs.innerHTML = `<legend>Flight</legend><div class="g4">
+    <div><label for="ld${i}">Date</label><input type="date" id="ld${i}" class="lDate"></div>
+    <div><label for="lf${i}">Flight no.</label><input id="lf${i}" class="lFn" placeholder="LH760" autocomplete="off"></div>
+    <div class="ac"><label for="la${i}">From</label><input id="la${i}" class="lFrom" placeholder="FRA" autocomplete="off"><ul hidden></ul></div>
+    <div class="ac"><label for="lb${i}">To</label><input id="lb${i}" class="lTo" placeholder="DEL" autocomplete="off"><ul hidden></ul></div></div>
+    <p class="hint" aria-live="polite"></p>
+    <div class="rowEnd"><label class="chk" style="margin:4px 0"><input type="checkbox" class="lTransit"> Connection: I didn't leave the airport at the destination</label><button type="button" class="rm">Remove</button></div>`;
+  $('#legRows').appendChild(fs);
+  const q = s => fs.querySelector(s), from = q('.lFrom'), to = q('.lTo'), fn = q('.lFn');
+  auto(from, apSource); auto(to, apSource);
+  if (prev) {
+    q('.lDate').value = prev.querySelector('.lDate').value;
+    const pt = prev.querySelector('.lTo'); from.value = pt.value; from.dataset.v = pt.dataset.v || '';
+    prev.querySelector('.lTransit').checked = true;
+  }
+  q('.rm').onclick = () => { fs.remove(); numberRows(); };
+  fn.addEventListener('change', async () => {
+    const hint = q('.hint'); if (!fn.value.trim() || !ready) { hint.textContent = ''; return; }
+    const r = await lookup(fn.value); if (!r) { hint.textContent = 'No route on file for this flight number. Enter the airports yourself.'; return; }
+    let stops = r.stops, a = resolveAp(from);
+    if (a && stops.includes(a) && stops.indexOf(a) < stops.length - 1) stops = stops.slice(stops.indexOf(a));
+    const set = (inp, icao) => { const ap = apBy.get(icao); inp.value = apLabel(ap) + ' ' + (ap.city || ap.name); inp.dataset.v = icao; };
+    if (!from.value.trim()) set(from, stops[0]);
+    if (!to.value.trim()) set(to, stops[stops.length - 1]);
+    hint.textContent = `${r.fn} flies ${r.stops.map(s => apLabel(apBy.get(s))).join(' → ')} today. Check it matches your trip.`;
+  });
+  numberRows(); return fs;
+}
+function numberRows() { const rows = [...document.querySelectorAll('#legRows .leg')]; rows.forEach((r, k) => { r.querySelector('legend').textContent = rows.length > 1 ? 'Flight ' + (k + 1) : 'Flight'; r.querySelector('.rm').hidden = rows.length === 1; }); }
+legRow();
+$('#addLeg').onclick = () => { const rows = document.querySelectorAll('#legRows .leg'); legRow(rows[rows.length - 1]).querySelector('.lDate').focus(); };
+$('#tripF').addEventListener('submit', async e => {
+  e.preventDefault(); if (!ready) return; const msg = $('#tripMsg'), rows = [...document.querySelectorAll('#legRows .leg')], legs = [];
+  for (const [k, r] of rows.entries()) {
+    const q = s => r.querySelector(s), dep = resolveAp(q('.lFrom')), arr = resolveAp(q('.lTo'));
+    if (!dep || !arr) { msg.textContent = `Flight ${k + 1}: pick both airports from the list, or type their codes.`; (dep ? q('.lTo') : q('.lFrom')).focus(); return; }
+    if (dep === arr) { msg.textContent = `Flight ${k + 1}: departure and arrival are the same airport.`; return; }
+    legs.push({date: q('.lDate').value, fn: q('.lFn').value.toUpperCase().replace(/\s+/g, ''), dep, arr, transit: q('.lTransit').checked && k < rows.length - 1 ? true : q('.lTransit').checked});
+  }
+  msg.textContent = 'Saving…';
+  try {
+    const ids = await addTrip(legs);
+    $('#legRows').innerHTML = ''; legRow();
+    msg.textContent = MODE === 'server' ? 'Saved. Drawing the routes and looking for the recorded tracks.' : 'Saved in this browser.';
+    selId = ids[0]; refresh(); const f = flights.find(x => x.id === selId); if (f) flyTo(f);
+  } catch (er) { msg.textContent = er.message; }
+});
+let trackFor = null;
+$('#log').addEventListener('click', e => {
+  const li = e.target.closest('li[data-id]'); if (!li) return; const id = li.dataset.id, act = e.target.closest('button')?.dataset.a, f = flights.find(x => x.id === id);
+  if (!f) return;
+  if (act === 'del') { if (selId === id) selId = null; deleteLeg(f).then(() => toast('Flight deleted.', f.sample ? null : () => restoreLegs([f]))).catch(er => toast(er.message)); return; }
+  if (act === 'track') { trackFor = id; $('#trackIn').click(); return; }
+  selId = selId === id ? null : id; refresh(); if (selId) flyTo(f);
+});
+$('#log').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('li[data-id]')) e.target.click(); });
+$('#radSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { radius = +b.dataset.r; refresh(); } });
+
+/* ---------- toast ---------- */
+let toastT = 0;
+function toast(t, undo) {
+  document.querySelector('.toast')?.remove(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status');
+  const s = document.createElement('span'); s.textContent = t; d.appendChild(s);
+  if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = () => { undo(); d.remove(); }; d.appendChild(b); }
+  document.body.appendChild(d); clearTimeout(toastT); toastT = setTimeout(() => d.remove(), 6000);
+}
+
+/* ---------- import / export ---------- */
+function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+$('#bExport').onclick = async () => {
+  try { const data = MODE === 'server' ? await api('api/export') : {app: 'flight-atlas', version: 2, legs: flights.filter(f => !f.sample).map(flightToLeg)}; download('flight-atlas-backup.json', JSON.stringify(data)); }
+  catch (e) { $('#dataMsg').textContent = e.message; }
+};
+$('#bImport').onclick = () => $('#fileIn').click();
+$('#fileIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importText(await f.text()); };
+let clearArm = 0;
+$('#bClear').onclick = async () => {
+  if (Date.now() - clearArm > 4000) { clearArm = Date.now(); $('#bClear').textContent = 'Click again to delete every flight'; setTimeout(() => { $('#bClear').textContent = 'Clear logbook'; }, 4000); return; }
+  $('#bClear').textContent = 'Clear logbook'; const old = flights.filter(f => !f.sample);
+  try { for (const f of old) await deleteLeg(f); selId = null; refresh(); toast('Logbook cleared.', () => restoreLegs(old)); } catch (er) { toast(er.message); }
+};
+$('#bResolve').onclick = async () => {
+  if (MODE !== 'server') { toast('Run the Flight Atlas server to fetch recorded tracks.'); return; }
+  try { const r = await api('api/resolve', {method: 'POST', body: '{}'}); toast(r.queued ? `Looking for ${r.queued} tracks.` : 'Every flight already has a recorded track.'); poll(); } catch (e) { toast(e.message); }
+};
+async function importText(t) {
+  const msg = $('#dataMsg'); t = (t || '').trim(); if (!t) { msg.textContent = 'Nothing to import.'; return; }
+  let legs = [], bad = 0;
+  try {
+    if (t[0] === '{' || t[0] === '[') {
+      const j = JSON.parse(t);
+      if (j.legs) legs = j.legs;
+      else for (const f of (Array.isArray(j) ? j : j.flights || [])) { const s = f.stops || []; for (let i = 0; i < s.length - 1; i++) legs.push({trip_id: f.id, seq: i, date: f.date || '', fn: f.fn || '', dep: s[i], arr: s[i + 1], transit: i < s.length - 2 || !!f.transit}); }
+    } else {
+      const rows = t.split(/\r?\n/).filter(Boolean).map(l => l.split(/[,;\t]/).map(x => x.trim().replace(/^"|"$/g, '')));
+      const head = rows[0].map(h => h.toLowerCase()), has = head.some(h => /from|origin|dep/.test(h)), ix = k => head.findIndex(h => k.test(h));
+      const iD = has ? ix(/date/) : 0, iF = has ? ix(/from|origin|dep/) : 1, iT = has ? ix(/^to$|dest|arr/) : 2, iN = has ? ix(/flight|number|^fn/) : 3;
+      for (const r of rows.slice(has ? 1 : 0)) {
+        const g = c => { const a = apIata.get((c || '').toUpperCase()) || apBy.get((c || '').toUpperCase()); return a && a.icao; };
+        const a = g(r[iF]), b = g(r[iT]); if (!a || !b || a === b) { bad++; continue; }
+        const d = (r[iD] || '').match(/^\d{4}-\d\d-\d\d/);
+        legs.push({date: d ? d[0] : '', fn: (iN >= 0 ? r[iN] || '' : '').toUpperCase().replace(/\s/g, '').slice(0, 10), dep: a, arr: b, transit: false});
+      }
+    }
+  } catch (e) { msg.textContent = 'That doesn’t look like a backup or a CSV of flights.'; return; }
+  const ok = legs.filter(l => apBy.has(l.dep) || apIata.has(l.dep)); bad += legs.length - ok.length;
+  if (!ok.length) { msg.textContent = 'No flights with known airports found.'; return; }
+  dropSamples();
+  try {
+    if (MODE === 'server') { const r = await api('api/import', {method: 'POST', body: JSON.stringify({legs: ok})}); bad += r.skipped; await reload(); poll(); msg.textContent = `Imported ${r.imported} flights` + (bad ? `, skipped ${bad}.` : '.'); return; }
+    for (const l of ok) flights.push(legToFlight({...l, id: l.id || uid(), trip_id: l.trip_id || uid(), created: Date.now() / 1000}));
+    saveLocal(); refresh(); msg.textContent = `Imported ${ok.length} flights` + (bad ? `, skipped ${bad}.` : '.');
+  } catch (e) { msg.textContent = e.message; }
+}
+function parseTrack(text) {
+  text = text.trim(); let pts = [];
+  if (text[0] === '{' || text[0] === '[') {
+    const j = JSON.parse(text); const walk = g => { if (!g) return; if (g.type === 'FeatureCollection') g.features.forEach(walk); else if (g.type === 'Feature') walk(g.geometry); else if (g.type === 'LineString') pts.push(...g.coordinates); else if (g.type === 'MultiLineString') g.coordinates.forEach(c => pts.push(...c)); else if (g.type === 'GeometryCollection') g.geometries.forEach(walk); };
+    if (Array.isArray(j)) pts = j; else walk(j);
+  } else if (/<(kml|gpx)/i.test(text)) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    const trk = [...doc.querySelectorAll('trkpt, rtept')]; if (trk.length) pts = trk.map(n => [+n.getAttribute('lon'), +n.getAttribute('lat')]);
+    else { for (const n of doc.querySelectorAll('coordinates')) pts.push(...n.textContent.trim().split(/\s+/).map(s => s.split(',').map(Number))); for (const n of doc.getElementsByTagNameNS('*', 'coord')) pts.push(n.textContent.trim().split(/\s+/).map(Number)); }
+  } else {
+    const rows = text.split(/\r?\n/).map(l => l.split(/[,;\t]/)); const h = rows[0].map(x => x.toLowerCase().replace(/"/g, ''));
+    const la = h.findIndex(x => /^lat/.test(x)), lo = h.findIndex(x => /^(lon|lng|long)/.test(x));
+    if (la >= 0 && lo >= 0) pts = rows.slice(1).map(r => [+r[lo], +r[la]]);
+    else { const pi = h.findIndex(x => x === 'position'); if (pi >= 0) pts = rows.slice(1).map(r => { const s = r.slice(pi, pi + 2).join(',').replace(/"/g, '').split(','); return [+s[1], +s[0]]; }); }
+  }
+  pts = pts.filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[1]) <= 90 && Math.abs(p[0]) <= 180).map(p => [+p[0], +p[1]]);
+  return pts.length > 1 ? pts : null;
+}
+$('#trackIn').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  const f = flights.find(x => x.id === trackFor); if (!f) return;
+  let pts = null; try { pts = parseTrack(await file.text()); } catch (err) {}
+  if (!pts) { toast('No coordinates found in that file.'); return; }
+  try { await setTrack(f, pts, file.name.slice(0, 60)); selId = f.id; refresh(); flyTo(flights.find(x => x.id === f.id)); toast(`Track attached: ${pts.length} points.`); } catch (er) { toast(er.message); }
+};
+
+/* ---------- sample ---------- */
+function loadSample() {
+  const S = [['s1', 0, '2024-03-02', 'LH760', 'EDDF', 'VIDP'], ['s1', 1, '2024-03-02', '6E2001', 'VIDP', 'VABB'], ['s2', 0, '2024-07-14', 'AI131', 'VABB', 'EGLL', true], ['s2', 1, '2024-07-14', 'BA117', 'EGLL', 'KJFK'],
+    ['s3', 0, '2025-02-10', 'UA1', 'KSFO', 'WSSS'], ['s4', 0, '2025-06-20', 'LX15', 'KJFK', 'LSZH']];
+  samples = S.filter(s => apBy.has(s[4]) && apBy.has(s[5])).map(([trip, seq, date, fn, a, b, tr]) => ({id: uid(), trip, seq, date, fn, stops: [a, b], transit: !!tr, track: null, kind: '', status: 'sample', meta: {}, sample: true, added: Date.now()}));
+  flights = flights.concat(samples); refresh();
+}
+
+/* ---------- boot ---------- */
+Promise.all([loadAll(), detectMode()]).then(async () => {
+  ready = true;
+  const P = CONFIG ? CONFIG.providers : null;
+  $('#provList').innerHTML = MODE === 'server'
+    ? [['adsb.lol archive (March 2023 onward)', P.adsblol], ['OpenSky REST API (last 30 days)', P.opensky_rest], ['OpenSky historical archive (2016 onward)', P.opensky_trino]].map(([n, on]) => `<li>${esc(n)}: <b>${on ? 'on' : 'off'}</b></li>`).join('')
+    : '<li>None. This page is running without its server, so routes are straight lines and nothing leaves your browser.</li>';
+  $('#saveNote').textContent = MODE === 'server' ? 'Your logbook and every track found are stored in the server’s database file.' : 'Demo mode: your logbook is saved in this browser only.';
+  if (MODE === 'local') { const b = document.createElement('div'); b.className = 'banner'; b.innerHTML = 'Demo mode: routes are straight lines. Run the Flight Atlas server (see the README) to get recorded tracks and routes that avoid closed airspace.'; document.body.prepend(b); }
+  await reload(); poll();
+}).catch(err => { status('Couldn’t load the map data. Reload the page to try again.'); console.error(err); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+{
+ "_readme": "Airspace closures and avoidance rules used ONLY for estimated routes (when no recorded track is found). Edit freely and send a pull request with a source. 'to': null means still in force. 'carriers' lists airline IATA or ICAO codes, or a group name from 'groups'. 'all' applies to every airline.",
+ "groups": {
+  "EUROPEAN": [
+   "LH",
+   "LX",
+   "OS",
+   "SN",
+   "EW",
+   "4Y",
+   "EN",
+   "AF",
+   "KL",
+   "HV",
+   "TO",
+   "BA",
+   "VS",
+   "U2",
+   "FR",
+   "W6",
+   "IB",
+   "I2",
+   "VY",
+   "UX",
+   "AZ",
+   "TP",
+   "AY",
+   "SK",
+   "DY",
+   "D8",
+   "LO",
+   "OK",
+   "RO",
+   "A3",
+   "OA",
+   "EI",
+   "BT",
+   "LG",
+   "JU",
+   "OU",
+   "FB",
+   "LS",
+   "BY",
+   "DE",
+   "X3",
+   "DLH",
+   "SWR",
+   "AUA",
+   "BEL",
+   "EWG",
+   "AFR",
+   "KLM",
+   "BAW",
+   "VIR",
+   "IBE",
+   "ITY",
+   "TAP",
+   "FIN",
+   "SAS",
+   "LOT",
+   "AEE",
+   "EIN",
+   "CFG",
+   "CLH",
+   "ZB",
+   "MT",
+   "TOM",
+   "BCS",
+   "QY",
+   "D0"
+  ],
+  "NORTH_AMERICAN": [
+   "UA",
+   "AA",
+   "DL",
+   "AS",
+   "B6",
+   "WN",
+   "AC",
+   "WS",
+   "TS",
+   "FX",
+   "5X",
+   "UAL",
+   "AAL",
+   "DAL",
+   "ACA",
+   "WJA",
+   "FDX",
+   "UPS"
+  ],
+  "JAPANESE": [
+   "JL",
+   "NH",
+   "JAL",
+   "ANA"
+  ],
+  "INDIAN": [
+   "AI",
+   "IX",
+   "6E",
+   "SG",
+   "QP",
+   "UK",
+   "9I",
+   "AIC",
+   "AXB",
+   "IGO",
+   "SEJ",
+   "AKJ",
+   "VTI"
+  ],
+  "PAKISTANI": [
+   "PK",
+   "PA",
+   "9P",
+   "ER",
+   "PIA",
+   "ABQ",
+   "FJL",
+   "SEP"
+  ]
+ },
+ "rules": [
+  {
+   "id": "ua-2022",
+   "name": "Ukraine airspace closed",
+   "countries": [
+    "UA"
+   ],
+   "from": "2022-02-24",
+   "to": null,
+   "carriers": "all",
+   "source": "https://www.easa.europa.eu/en/domains/air-operations/czibs"
+  },
+  {
+   "id": "ru-ban-2022",
+   "name": "Russia closed to European, North American and Japanese airlines (Japanese carriers avoid it)",
+   "countries": [
+    "RU"
+   ],
+   "from": "2022-02-28",
+   "to": null,
+   "carriers": [
+    "EUROPEAN",
+    "NORTH_AMERICAN",
+    "JAPANESE"
+   ],
+   "note": "Approximate carrier list; edit as needed."
+  },
+  {
+   "id": "by-2021",
+   "name": "Belarus avoided by European airlines",
+   "countries": [
+    "BY"
+   ],
+   "from": "2021-05-24",
+   "to": null,
+   "carriers": [
+    "EUROPEAN"
+   ]
+  },
+  {
+   "id": "sy-easa",
+   "name": "Syria: EASA conflict-zone bulletin",
+   "countries": [
+    "SY"
+   ],
+   "from": "2012-01-01",
+   "to": null,
+   "carriers": [
+    "EUROPEAN",
+    "NORTH_AMERICAN"
+   ],
+   "note": "Start date approximate."
+  },
+  {
+   "id": "pk-2019",
+   "name": "Pakistan airspace closed after Balakot",
+   "countries": [
+    "PK"
+   ],
+   "from": "2019-02-27",
+   "to": "2019-07-16",
+   "carriers": "all",
+   "note": "Verify dates."
+  },
+  {
+   "id": "ir-iq-2025-06",
+   "name": "Iran closed during the June 2025 conflict",
+   "countries": [
+    "IR"
+   ],
+   "from": "2025-06-13",
+   "to": "2025-07-03",
+   "carriers": "all",
+   "source": "https://www.newsonair.gov.in/iran-fully-reopens-airspace-following-ceasefire-with-israel/"
+  },
+  {
+   "id": "iq-2025-06",
+   "name": "Iraq closed during the June 2025 conflict",
+   "countries": [
+    "IQ"
+   ],
+   "from": "2025-06-13",
+   "to": "2025-06-24",
+   "carriers": "all",
+   "source": "https://www.ch-aviation.com/news/155300-airspace-reopens-after-israeli-iranian-ceasefire"
+  },
+  {
+   "id": "pk-in-2025",
+   "name": "Pakistan closed to Indian airlines",
+   "countries": [
+    "PK"
+   ],
+   "from": "2025-04-24",
+   "to": null,
+   "carriers": [
+    "INDIAN"
+   ],
+   "source": "https://www.dawn.com/news/1993752"
+  },
+  {
+   "id": "in-pk-2025",
+   "name": "India closed to Pakistani airlines",
+   "countries": [
+    "IN"
+   ],
+   "from": "2025-04-30",
+   "to": null,
+   "carriers": [
+    "PAKISTANI"
+   ]
+  },
+  {
+   "id": "pk-2025-05",
+   "name": "Pakistan closed to all traffic",
+   "countries": [
+    "PK"
+   ],
+   "from": "2025-05-07",
+   "to": "2025-05-08",
+   "carriers": "all",
+   "source": "https://www.khaleejtimes.com/world/asia/pakistan-airspace-ban-on-india-till-april-24"
+  },
+  {
+   "id": "ir-2026",
+   "name": "Iran closed during the 2026 conflict",
+   "countries": [
+    "IR"
+   ],
+   "from": "2026-02-28",
+   "to": "2026-04-17",
+   "carriers": "all",
+   "source": "https://www.rudaw.net/english/middleeast/iran/18042026",
+   "note": "Eastern routes reopened on 18 April 2026; full normal operations announced 8 June 2026."
+  },
+  {
+   "id": "ir-easa-2026",
+   "name": "Iran: EASA advises European airlines not to fly",
+   "countries": [
+    "IR"
+   ],
+   "from": "2026-01-16",
+   "to": null,
+   "carriers": [
+    "EUROPEAN"
+   ],
+   "source": "https://www.easa.europa.eu/en/domains/air-operations/czibs/czib-2026-04"
+  },
+  {
+   "id": "me-easa-2026",
+   "name": "Middle East and Gulf: EASA bulletin during the 2026 conflict",
+   "countries": [
+    "IQ",
+    "IL",
+    "JO",
+    "LB",
+    "KW",
+    "BH",
+    "QA",
+    "AE",
+    "OM",
+    "SA"
+   ],
+   "from": "2026-02-28",
+   "to": "2026-07-08",
+   "carriers": [
+    "EUROPEAN"
+   ],
+   "source": "https://www.easa.europa.eu/en/print/pdf/node/143294"
+  }
+ ]
+}

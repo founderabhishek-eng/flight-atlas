@@ -1,0 +1,25 @@
+# Publishes the page alone as a demo on GitHub Pages. Without the server it
+# runs in demo mode: straight-line routes, logbook kept in the browser.
+name: demo site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: flight_atlas/static
+      - id: deployment
+        uses: actions/deploy-pages@v4
